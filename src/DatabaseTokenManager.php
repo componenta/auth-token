@@ -46,20 +46,16 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         self::assertBinding($binding);
         $credential = TokenCredential::generate();
         $now = $this->now();
+        $expiresAt = $now->modify(sprintf('+%d seconds', $ttlSeconds));
+        $credentialHash = $this->hash($credential, $purpose, $binding);
 
         $this->database->insert($this->table)->values([
             'subject_uuid' => $subjectId->toString(),
             'purpose' => $purpose->value,
             'binding' => $binding,
-            'credential_hash' => $this->hash(
-                $credential,
-                $purpose,
-                $binding,
-            ),
+            'credential_hash' => $credentialHash,
             'created_at' => $this->format($now),
-            'expires_at' => $this->format(
-                $now->modify(sprintf('+%d seconds', $ttlSeconds)),
-            ),
+            'expires_at' => $this->format($expiresAt),
             'used_at' => null,
         ])->onConflict(
             OnConflict::target('subject_uuid', 'purpose')->doUpdate([
@@ -71,7 +67,22 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
             ]),
         )->run();
 
-        return $credential;
+        try {
+            if ($expiresAt <= $this->now()) {
+                throw new \RuntimeException('One-time token expired before issuance completed.');
+            }
+
+            return $credential;
+        } catch (\Throwable $exception) {
+            // A concurrent issuance may have already replaced this token.
+            // Never remove the replacement or restore an older credential.
+            $this->database->delete($this->table)
+                ->where('subject_uuid', $subjectId->toString())
+                ->where('purpose', $purpose->value)
+                ->where('credential_hash', $credentialHash)
+                ->run();
+            throw $exception;
+        }
     }
 
     #[\Override]

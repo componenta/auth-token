@@ -29,3 +29,7 @@ Security properties:
 - consumption is atomic and single-use;
 - purpose is part of lookup/consume, so a token issued for one flow cannot be
   accepted by another flow.
+
+Issuance checks expiry after persistence and removes only the exact unpublished
+token if its deadline elapsed or the completion clock failed. A concurrent
+replacement is not removed. Previously replaced tokens are not restored.

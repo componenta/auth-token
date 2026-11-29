@@ -287,7 +287,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
                 $timezone,
             );
 
-            if ($date instanceof DateTimeImmutable) {
+            if ($date instanceof DateTimeImmutable && DateTimeImmutable::getLastErrors() === false) {
                 return $date;
             }
         }

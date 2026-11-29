@@ -173,6 +173,42 @@ final class DatabaseTokenManagerTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function invalidTimestamps(): iterable
+    {
+        yield 'nonexistent calendar date' => ['2030-02-30 00:00:00'];
+        yield 'overflowing hour with microseconds' => ['2030-01-01 24:00:00.000000'];
+    }
+
+    #[DataProvider('invalidTimestamps')]
+    public function testInvalidStoredExpiryCannotAuthorizeToken(string $expiresAt): void
+    {
+        self::requireSqlite();
+        $database = SqliteDatabaseFixture::create();
+        $manager = new DatabaseTokenManager($database, new FrozenClock('2030-01-01T00:00:00Z', 'UTC'));
+        $subject = Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc');
+        $purpose = new TokenPurpose('password_reset');
+        $credential = $manager->issue($subject, $purpose);
+        $database->update('auth_one_time_tokens')->where('subject_uuid', $subject->toString())
+            ->values(['expires_at' => $expiresAt])->run();
+
+        foreach (['find', 'consume'] as $operation) {
+            try {
+                $manager->{$operation}($credential, $purpose);
+                self::fail('Invalid stored expiry was accepted.');
+            } catch (\UnexpectedValueException $exception) {
+                self::assertSame('Persisted one-time token timestamp is invalid.', $exception->getMessage());
+            }
+            self::assertSame(1, $database->select()->from('auth_one_time_tokens')->where('used_at', null)->count());
+        }
+
+        $database->update('auth_one_time_tokens')->where('subject_uuid', $subject->toString())
+            ->values(['expires_at' => '2030-01-01 00:05:00.1'])->run();
+        $record = $manager->consume($credential, $purpose);
+        self::assertNotNull($record);
+        self::assertSame('2030-01-01 00:05:00.100000', $record->expiresAt->format('Y-m-d H:i:s.u'));
+    }
+
     private static function requireSqlite(): void
     {
         if (!extension_loaded('pdo_sqlite')) {

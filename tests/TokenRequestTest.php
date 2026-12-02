@@ -58,4 +58,25 @@ final class TokenRequestTest extends TestCase
 
         self::assertSame('browser-transaction', $request->context['binding']);
     }
+
+    /** @return iterable<string, array{array<array-key, mixed>}> */
+    public static function invalidDeliveryContexts(): iterable
+    {
+        yield 'empty key' => [['' => 'value']];
+        yield 'invalid key' => [['invalid attribute' => 'value']];
+        yield 'too long' => [['template' => str_repeat('x', 4097)]];
+        yield 'control character' => [['template' => "value\n"]];
+        yield 'non-string value' => [['template' => 42]];
+        yield 'nested value' => [['template' => ['child' => 'value']]];
+    }
+
+    /** @param array<array-key, mixed> $context */
+    #[DataProvider('invalidDeliveryContexts')]
+    public function testRejectsInvalidContextBeforeDelivery(array $context): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('One-time token request context is invalid.');
+
+        new TokenRequest('user@example.test', new TokenPurpose('magic_link'), $context);
+    }
 }

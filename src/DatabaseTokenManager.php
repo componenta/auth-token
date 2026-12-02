@@ -58,8 +58,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
             'expires_at' => $this->format($expiresAt),
             'used_at' => null,
         ])->onConflict(
-            OnConflict::target('subject_uuid', 'purpose')->doUpdate([
-                'binding',
+            OnConflict::target('subject_uuid', 'purpose', 'binding_key')->doUpdate([
                 'credential_hash',
                 'created_at',
                 'expires_at',

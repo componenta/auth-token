@@ -80,18 +80,62 @@ final class DatabaseTokenManagerTest extends TestCase
         );
         $magic = new TokenPurpose('magic_link');
         $reset = new TokenPurpose('password_reset');
-        $firstMagic = $manager->issue($subject, $magic);
-        $resetToken = $manager->issue($subject, $reset);
-        $secondMagic = $manager->issue($subject, $magic);
+        $firstReset = $manager->issue($subject, $reset);
+        $magicToken = $manager->issue($subject, $magic, binding: 'browser');
+        $secondReset = $manager->issue($subject, $reset);
 
-        self::assertNull($manager->find($firstMagic, $magic));
-        self::assertNotNull($manager->find($secondMagic, $magic));
-        self::assertNotNull($manager->find($resetToken, $reset));
-        self::assertNull($manager->find($secondMagic, $reset));
+        self::assertNull($manager->find($firstReset, $reset));
+        self::assertNotNull($manager->find($secondReset, $reset));
+        self::assertNotNull($manager->find($magicToken, $magic, 'browser'));
+        self::assertNull($manager->find($secondReset, $magic));
         self::assertSame(
             2,
             $database->select()->from('auth_one_time_tokens')->count(),
         );
+    }
+
+    public function testReissuingOneBindingKeepsAnotherBindingUsable(): void
+    {
+        self::requireSqlite();
+        $manager = new DatabaseTokenManager(
+            SqliteDatabaseFixture::create(),
+            new FrozenClock('2030-01-01T00:00:00+00:00', 'UTC'),
+        );
+        $subject = Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc');
+        $purpose = new TokenPurpose('magic_link');
+        $original = $manager->issue($subject, $purpose, binding: 'Browser');
+        $independent = $manager->issue($subject, $purpose, binding: 'browser');
+
+        $replacement = $manager->issue($subject, $purpose, binding: 'Browser');
+
+        self::assertNull($manager->find($original, $purpose, 'Browser'));
+        self::assertSame('Browser', $manager->consume($replacement, $purpose, 'Browser')?->binding);
+        self::assertSame('browser', $manager->consume($independent, $purpose, 'browser')?->binding);
+    }
+
+    public function testReissuingBoundAndUnboundTokensKeepsIndependentScopes(): void
+    {
+        self::requireSqlite();
+        $database = SqliteDatabaseFixture::create();
+        $manager = new DatabaseTokenManager(
+            $database,
+            new FrozenClock('2030-01-01T00:00:00+00:00', 'UTC'),
+        );
+        $subject = Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc');
+        $purpose = new TokenPurpose('magic_link');
+        $manager->issue($subject, $purpose, binding: 'Browser');
+        $independent = $manager->issue($subject, $purpose, binding: 'browser');
+        $manager->issue($subject, $purpose);
+
+        $replacement = $manager->issue($subject, $purpose, binding: 'Browser');
+        $unboundReplacement = $manager->issue($subject, $purpose);
+
+        self::assertSame('Browser', $manager->find($replacement, $purpose, 'Browser')?->binding);
+        self::assertSame('browser', $manager->find($independent, $purpose, 'browser')?->binding);
+        $unbound = $manager->find($unboundReplacement, $purpose);
+        self::assertNotNull($unbound);
+        self::assertNull($unbound->binding);
+        self::assertSame(3, $database->select()->from('auth_one_time_tokens')->count());
     }
 
     public function testBoundTokenCannotBeUsedWithAnotherBinding(): void

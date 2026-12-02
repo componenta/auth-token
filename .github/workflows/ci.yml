@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'audit/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -22,8 +22,67 @@ jobs:
           extensions: pdo_sqlite
           tools: composer:v2
       - run: composer validate --strict
+      - name: Use official Random Token releases from GitHub
+        run: composer config repositories.random-token vcs https://github.com/componenta/random-token.git
       - run: composer update --no-interaction --no-progress --prefer-dist
       - if: matrix.php == '8.4'
         run: composer audit --no-interaction
       - run: composer phpstan
       - run: composer test
+
+  migrate-v1:
+    name: Migrate the Auth Token v1.0.0 database
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-bootstrap-only
+          MYSQL_DATABASE: auth_token_migration
+          MYSQL_USER: migration
+          MYSQL_PASSWORD: migration
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: auth_token_migration
+          POSTGRES_USER: migration
+          POSTGRES_PASSWORD: migration
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U migration -d auth_token_migration"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the published v1.0.0 schema
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: componenta/auth-token
+          ref: cdab84d468f8461f3acce8283a96eed89c5e1f92 # v1.0.0
+          path: .migration-baseline
+          sparse-checkout: resources/schema
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: pdo_mysql, pdo_pgsql
+      - name: Check the PostgreSQL migration
+        env:
+          MIGRATION_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: php tests/Support/check-binding-migration.php postgresql "$MIGRATION_PORT"
+      - name: Check the MySQL 8.4 migration
+        env:
+          MIGRATION_PORT: ${{ job.services.mysql.ports['3306'] }}
+        run: php tests/Support/check-binding-migration.php mysql-8.4 "$MIGRATION_PORT"

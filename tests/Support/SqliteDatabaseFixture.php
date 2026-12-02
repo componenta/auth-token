@@ -11,14 +11,14 @@ use Cycle\Database\DatabaseManager;
 
 final class SqliteDatabaseFixture
 {
-    public static function create(): DatabaseInterface
+    public static function create(?string $schema = null): DatabaseInterface
     {
         $database = (new DatabaseManager(new DatabaseConfig([
             'databases' => ['default' => ['connection' => 'sqlite']],
             'connections' => ['sqlite' => new SQLiteDriverConfig()],
         ])))->database('default');
 
-        $schema = file_get_contents(
+        $schema ??= file_get_contents(
             dirname(__DIR__, 2) . '/resources/schema/sqlite.sql',
         );
 
@@ -26,10 +26,15 @@ final class SqliteDatabaseFixture
             throw new \RuntimeException('Token schema is unavailable.');
         }
 
-        foreach (array_filter(array_map('trim', explode(';', $schema))) as $sql) {
-            $database->execute($sql);
-        }
+        self::executeScript($database, $schema);
 
         return $database;
+    }
+
+    public static function executeScript(DatabaseInterface $database, string $script): void
+    {
+        foreach (array_filter(array_map('trim', explode(';', $script))) as $sql) {
+            $database->execute($sql);
+        }
     }
 }

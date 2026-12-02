@@ -8,6 +8,10 @@ use Componenta\Identity\UuidInterface;
 
 interface TokenManagerInterface
 {
+    /**
+     * Issues a token and atomically replaces any prior token for the same
+     * subject, purpose and exact binding. A null binding is the unbound scope.
+     */
     public function issue(
         UuidInterface $subjectId,
         TokenPurpose $purpose,

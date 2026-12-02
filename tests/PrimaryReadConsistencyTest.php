@@ -71,7 +71,10 @@ final class PrimaryReadConsistencyTest extends TestCase
 
     private function replicate(DatabaseInterface $primary, DatabaseInterface $replica): void
     {
-        foreach ($primary->select()->from('auth_one_time_tokens')->run()->fetchAll() as $row) {
+        $rows = $primary->select(
+            'subject_uuid', 'purpose', 'binding', 'credential_hash', 'created_at', 'expires_at', 'used_at',
+        )->from('auth_one_time_tokens')->run()->fetchAll();
+        foreach ($rows as $row) {
             $replica->insert('auth_one_time_tokens')->values($row)->run();
         }
     }

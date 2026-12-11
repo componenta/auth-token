@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Token;
 
+use Componenta\Clock\UtcDateTimeCodec;
 use Componenta\Identity\Uuid;
 use Componenta\Identity\UuidInterface;
 use Cycle\Database\DatabaseInterface;
@@ -16,7 +17,6 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
 {
     private const int MAX_TTL = 31_536_000;
     private const int MAX_CLEANUP = 10_000;
-    private const string DATE_FORMAT = 'Y-m-d H:i:s.u';
 
     public function __construct(
         private DatabaseInterface $database,
@@ -54,8 +54,8 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
             'purpose' => $purpose->value,
             'binding' => $binding,
             'credential_hash' => $credentialHash,
-            'created_at' => $this->format($now),
-            'expires_at' => $this->format($expiresAt),
+            'created_at' => UtcDateTimeCodec::format($now),
+            'expires_at' => UtcDateTimeCodec::format($expiresAt),
             'used_at' => null,
         ])->onConflict(
             OnConflict::target('subject_uuid', 'purpose', 'binding_key')->doUpdate([
@@ -92,7 +92,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         ?string $binding = null,
     ): ?TokenRecord {
         self::assertBinding($binding);
-        $now = $this->format($this->now());
+        $now = UtcDateTimeCodec::format($this->now());
         $row = $this->database->select()->withDriver(
                 $this->database->getDriver(DatabaseInterface::WRITE),
                 $this->database->getPrefix(),
@@ -135,7 +135,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         ): ?TokenRecord {
             $hash = $this->hash($credential, $purpose, $binding);
             $now = $this->now();
-            $formattedNow = $this->format($now);
+            $formattedNow = UtcDateTimeCodec::format($now);
             $row = $this->database->select()->withDriver(
                 $this->database->getDriver(DatabaseInterface::WRITE),
                 $this->database->getPrefix(),
@@ -155,7 +155,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
 
             $createdAt = $this->date(self::stringValue($row, 'created_at'));
             $formattedUsedAt = $now < $createdAt
-                ? $this->format($createdAt)
+                ? UtcDateTimeCodec::format($createdAt)
                 : $formattedNow;
 
             $affected = $this->database->update($this->table)
@@ -193,7 +193,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
             );
         }
 
-        $now = $this->format($this->now());
+        $now = UtcDateTimeCodec::format($this->now());
         $rows = $this->database->select('credential_hash')->withDriver(
                 $this->database->getDriver(DatabaseInterface::WRITE),
                 $this->database->getPrefix(),
@@ -280,31 +280,10 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         return $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
     }
 
-    private function format(DateTimeImmutable $value): string
-    {
-        return $value->setTimezone(new DateTimeZone('UTC'))
-            ->format(self::DATE_FORMAT);
-    }
-
     private function date(string $value): DateTimeImmutable
     {
-        $timezone = new DateTimeZone('UTC');
-
-        foreach (['!Y-m-d H:i:s.u', '!Y-m-d H:i:s'] as $format) {
-            $date = DateTimeImmutable::createFromFormat(
-                $format,
-                $value,
-                $timezone,
-            );
-
-            if ($date instanceof DateTimeImmutable && DateTimeImmutable::getLastErrors() === false) {
-                return $date;
-            }
-        }
-
-        throw new \UnexpectedValueException(
-            'Persisted one-time token timestamp is invalid.',
-        );
+        return UtcDateTimeCodec::parse($value)
+            ?? throw new \UnexpectedValueException('Persisted one-time token timestamp is invalid.');
     }
 
     /** @param array<array-key, mixed> $row */

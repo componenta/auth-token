@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Token;
 
+use Componenta\Identity\IdentityByIdentifierProviderInterface;
+
 final readonly class TokenRequestProcessor
 {
     public function __construct(
-        private TokenIdentityProviderInterface $identities,
+        private IdentityByIdentifierProviderInterface $identities,
         private TokenManagerInterface $tokens,
         private TokenSenderInterface $sender,
         private TokenPurpose $purpose,

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Componenta\Auth\Token\Tests;
 
 use Componenta\Auth\Token\TokenCredential;
-use Componenta\Auth\Token\TokenIdentityProviderInterface;
 use Componenta\Auth\Token\TokenManagerInterface;
 use Componenta\Auth\Token\TokenPurpose;
 use Componenta\Auth\Token\TokenRecord;
 use Componenta\Auth\Token\TokenRequest;
 use Componenta\Auth\Token\TokenRequestProcessor;
 use Componenta\Auth\Token\TokenSenderInterface;
+use Componenta\Identity\IdentityByIdentifierProviderInterface;
 use Componenta\Identity\IdentityInterface;
 use Componenta\Identity\Uuid;
 use Componenta\Identity\UuidInterface;
@@ -27,7 +27,7 @@ final class TokenRequestProcessorTest extends TestCase
         )) implements IdentityInterface {
             public function __construct(public UuidInterface $uuid) {}
         };
-        $identities = $this->createStub(TokenIdentityProviderInterface::class);
+        $identities = $this->createStub(IdentityByIdentifierProviderInterface::class);
         $identities->method('findByIdentity')->willReturn($identity);
         $credential = TokenCredential::fromBytes(str_repeat('a', 32));
         $tokens = $this->createStub(TokenManagerInterface::class);
@@ -45,7 +45,7 @@ final class TokenRequestProcessorTest extends TestCase
 
     public function testUnknownIdentityDoesNotIssueOrSend(): void
     {
-        $identities = $this->createStub(TokenIdentityProviderInterface::class);
+        $identities = $this->createStub(IdentityByIdentifierProviderInterface::class);
         $identities->method('findByIdentity')->willReturn(null);
         $tokens = $this->createMock(TokenManagerInterface::class);
         $tokens->expects(self::never())->method('issue');
@@ -66,7 +66,7 @@ final class TokenRequestProcessorTest extends TestCase
 
     public function testProcessorRejectsMisroutedPurposeBeforeLookup(): void
     {
-        $identities = $this->createMock(TokenIdentityProviderInterface::class);
+        $identities = $this->createMock(IdentityByIdentifierProviderInterface::class);
         $identities->expects(self::never())->method('findByIdentity');
         $tokens = $this->createMock(TokenManagerInterface::class);
         $tokens->expects(self::never())->method('issue');

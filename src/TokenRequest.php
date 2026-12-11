@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Token;
 
+use Componenta\Identity\Identifier;
+
 final readonly class TokenRequest
 {
     /** @var array<array-key, string> */
@@ -18,12 +20,7 @@ final readonly class TokenRequest
         array $context = [],
         public ?string $binding = null,
     ) {
-        if (
-            $this->identity === ''
-            || strlen($this->identity) > 320
-            || trim($this->identity) !== $this->identity
-            || preg_match('/[\x00-\x1F\x7F]/', $this->identity) === 1
-        ) {
+        if (!Identifier::isValid($this->identity)) {
             throw new \InvalidArgumentException(
                 'One-time token request identity is invalid.',
             );

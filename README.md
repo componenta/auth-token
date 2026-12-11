@@ -23,6 +23,13 @@ token remains consumed; an exception is not a guarantee of rollback.
 A lookup also checks expiry after its database read completes. Lookup does not
 consume the token or change its state.
 
+## Identifier lookup
+
+`TokenRequestProcessor` resolves token recipients through
+`Componenta\Identity\IdentityByIdentifierProviderInterface` from Identity 1.3.
+When upgrading to Auth Token 3, register the application's lookup under this
+shared interface.
+
 ## Security properties
 
 - credentials contain 32 CSPRNG bytes encoded as unpadded base64url;

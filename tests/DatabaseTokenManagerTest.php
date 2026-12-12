@@ -14,6 +14,26 @@ use PHPUnit\Framework\TestCase;
 
 final class DatabaseTokenManagerTest extends TestCase
 {
+    public function testCleanupBatchesUsedAndExpiredTokensAndKeepsActiveTokens(): void
+    {
+        self::requireSqlite();
+        $clock = new FrozenClock('2030-01-01T00:00:00+00:00', 'UTC');
+        $manager = new DatabaseTokenManager(SqliteDatabaseFixture::create(), $clock);
+        $subject = Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc');
+        $used = new TokenPurpose('magic_link');
+        $active = new TokenPurpose('password_reset');
+        $manager->issue($subject, new TokenPurpose('verify_email'), ttlSeconds: 30);
+        $consumed = $manager->issue($subject, $used);
+        $credential = $manager->issue($subject, $active);
+        self::assertNotNull($manager->consume($consumed, $used));
+        $clock->advance('+30 seconds');
+
+        self::assertSame(1, $manager->cleanup(limit: 1));
+        self::assertSame(1, $manager->cleanup(limit: 1));
+        self::assertSame(0, $manager->cleanup());
+        self::assertNotNull($manager->find($credential, $active));
+    }
+
     /** @return iterable<string, array{int, string}> */
     public static function clockCorrections(): iterable
     {

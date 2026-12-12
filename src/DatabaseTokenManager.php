@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Componenta\Auth\Token;
 
 use Componenta\Clock\UtcDateTimeCodec;
+use Componenta\Database\BatchDelete;
+use Componenta\Database\Row;
 use Componenta\Identity\Uuid;
 use Componenta\Identity\UuidInterface;
 use Cycle\Database\DatabaseInterface;
 use Cycle\Database\Query\OnConflict;
+use Cycle\Database\Query\SelectQuery;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Clock\ClockInterface;
@@ -194,37 +197,17 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         }
 
         $now = UtcDateTimeCodec::format($this->now());
-        $rows = $this->database->select('credential_hash')->withDriver(
-                $this->database->getDriver(DatabaseInterface::WRITE),
-                $this->database->getPrefix(),
-            )
-            ->from($this->table)
-            ->where(static function (mixed $query) use ($now): void {
-                if (!$query instanceof \Cycle\Database\Query\SelectQuery) {
-                    throw new \LogicException(
-                        'Cycle must provide a SelectQuery.',
-                    );
-                }
 
+        return BatchDelete::byStringId(
+            $this->database,
+            $this->table,
+            'credential_hash',
+            $limit,
+            static function (SelectQuery $query) use ($now): void {
                 $query->where('expires_at', '<=', $now)
                     ->orWhere('used_at', '!=', null);
-            })
-            ->limit($limit)
-            ->run()
-            ->fetchAll();
-        $hashes = [];
-
-        foreach ($rows as $row) {
-            if (is_array($row) && is_string($row['credential_hash'] ?? null)) {
-                $hashes[] = $row['credential_hash'];
-            }
-        }
-
-        return $hashes === []
-            ? 0
-            : $this->database->delete($this->table)
-                ->where('credential_hash', 'IN', $hashes)
-                ->run();
+            },
+        );
     }
 
     private function hash(
@@ -299,15 +282,6 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
     /** @param array<array-key, mixed> $row */
     private static function stringValue(array $row, string $key): string
     {
-        $value = $row[$key] ?? null;
-
-        if (!is_string($value) && !is_int($value)) {
-            throw new \UnexpectedValueException(sprintf(
-                'Database column "%s" must be a string-compatible value.',
-                $key,
-            ));
-        }
-
-        return (string) $value;
+        return Row::stringValue($row, $key, 'Database column "%s" must be a string-compatible value.');
     }
 }

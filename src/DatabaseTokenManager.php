@@ -7,6 +7,8 @@ namespace Componenta\Auth\Token;
 use Componenta\Clock\UtcDateTimeCodec;
 use Componenta\Database\BatchDelete;
 use Componenta\Database\Row;
+use Componenta\Database\TableName;
+use Componenta\Database\WriterSelect;
 use Componenta\Identity\Uuid;
 use Componenta\Identity\UuidInterface;
 use Cycle\Database\DatabaseInterface;
@@ -26,7 +28,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
         private ClockInterface $clock,
         private string $table = 'auth_one_time_tokens',
     ) {
-        if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/D', $this->table) !== 1) {
+        if (!TableName::isSimple($this->table)) {
             throw new \InvalidArgumentException(
                 'One-time token table name is invalid.',
             );
@@ -96,10 +98,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
     ): ?TokenRecord {
         self::assertBinding($binding);
         $now = UtcDateTimeCodec::format($this->now());
-        $row = $this->database->select()->withDriver(
-                $this->database->getDriver(DatabaseInterface::WRITE),
-                $this->database->getPrefix(),
-            )
+        $row = WriterSelect::create($this->database)
             ->from($this->table)
             ->where('purpose', $purpose->value)
             ->where('binding', $binding)
@@ -139,10 +138,7 @@ final readonly class DatabaseTokenManager implements TokenManagerInterface
             $hash = $this->hash($credential, $purpose, $binding);
             $now = $this->now();
             $formattedNow = UtcDateTimeCodec::format($now);
-            $row = $this->database->select()->withDriver(
-                $this->database->getDriver(DatabaseInterface::WRITE),
-                $this->database->getPrefix(),
-            )
+            $row = WriterSelect::create($this->database)
                 ->from($this->table)
                 ->where('purpose', $purpose->value)
                 ->where('binding', $binding)

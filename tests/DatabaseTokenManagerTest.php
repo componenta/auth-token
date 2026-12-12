@@ -14,6 +14,18 @@ use PHPUnit\Framework\TestCase;
 
 final class DatabaseTokenManagerTest extends TestCase
 {
+    public function testRejectsATableNameWithATrailingNewline(): void
+    {
+        self::requireSqlite();
+        $database = SqliteDatabaseFixture::create();
+        $clock = new FrozenClock('2030-01-01T00:00:00Z', 'UTC');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('One-time token table name is invalid.');
+
+        new DatabaseTokenManager($database, $clock, table: "tokens\n");
+    }
+
     public function testCleanupBatchesUsedAndExpiredTokensAndKeepsActiveTokens(): void
     {
         self::requireSqlite();

@@ -4,54 +4,26 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Token;
 
-use Componenta\Stdlib\RandomToken;
+use Componenta\Stdlib\Base64UrlTokenValue;
 
 final readonly class TokenCredential implements \JsonSerializable
 {
-    private const int RAW_BYTES = 32;
+    use Base64UrlTokenValue;
 
-    private function __construct(
-        #[\SensitiveParameter]
-        private string $value,
-    ) {
-        if (
-            !RandomToken::matchesBase64Url($this->value, self::RAW_BYTES)
-        ) {
-            throw new \InvalidArgumentException(
-                'One-time token credential is invalid.',
-            );
-        }
-    }
-
-    public static function generate(): self
+    /** @return positive-int */
+    private static function rawByteCount(): int
     {
-        return new self(RandomToken::generateBase64Url(self::RAW_BYTES));
+        return 32;
     }
 
-    public static function fromString(
-        #[\SensitiveParameter]
-        string $value,
-    ): self {
-        return new self($value);
-    }
-
-    public static function fromBytes(
-        #[\SensitiveParameter]
-        string $bytes,
-    ): self {
-        if (strlen($bytes) !== self::RAW_BYTES) {
-            throw new \InvalidArgumentException(
-                'One-time token source must contain exactly 32 bytes.',
-            );
-        }
-
-        return new self(RandomToken::encodeBase64Url($bytes));
-    }
-
-
-    public function toString(): string
+    private static function invalidValueMessage(): string
     {
-        return $this->value;
+        return 'One-time token credential is invalid.';
+    }
+
+    private static function invalidLengthMessage(): string
+    {
+        return 'One-time token source must contain exactly 32 bytes.';
     }
 
     /** @return array{credential: string} */

@@ -29,38 +29,35 @@ final class TokenCredentialTest extends TestCase
         self::assertNotInstanceOf(\Stringable::class, $credential);
     }
 
-    public function testSharedPrimitivePreservesTheDomainWireFormat(): void
+    public function testPreservesTheDomainWireFormat(): void
     {
         $bytes = str_repeat("\xfb\xff", 16);
-        $expected = rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        $expected = '-__7__v_-__7__v_-__7__v_-__7__v_-__7__v_-_8';
 
-        foreach ([
-        TokenCredential::class,
-        ] as $class) {
-            $credential = $class::fromBytes($bytes);
-            self::assertSame($expected, $credential->toString());
-            self::assertSame($expected, $class::fromString($expected)->toString());
-            // These are opaque strings, not decoded identifiers.
-            $presented = str_repeat('a', 43);
-            self::assertSame($presented, $class::fromString($presented)->toString());
-            self::assertMatchesRegularExpression('/\A[A-Za-z0-9_-]{43}\z/D', $class::generate()->toString());
-            foreach (['', str_repeat('a', 42), str_repeat('a', 44), str_repeat('a', 42) . '=', str_repeat('a', 42) . "\n"] as $value) {
-                try {
-                    $class::fromString($value);
-                    self::fail('Malformed credential accepted.');
-                } catch (\InvalidArgumentException) {
-                    self::assertTrue(true);
-                }
+        $credential = TokenCredential::fromBytes(bytes: $bytes);
+        self::assertSame(['credential' => '[REDACTED]'], $credential->__debugInfo());
+        self::assertSame(['credential' => '[REDACTED]'], $credential->jsonSerialize());
+        self::assertSame($expected, $credential->toString());
+        self::assertSame($expected, TokenCredential::fromString(value: $expected)->toString());
+        // These are opaque strings, not decoded identifiers.
+        $presented = str_repeat('a', 43);
+        self::assertSame($presented, TokenCredential::fromString($presented)->toString());
+        self::assertMatchesRegularExpression('/\A[A-Za-z0-9_-]{43}\z/D', TokenCredential::generate()->toString());
+        foreach (['', str_repeat('a', 42), str_repeat('a', 44), str_repeat('a', 42) . '=', str_repeat('a', 42) . "\n"] as $value) {
+            try {
+                TokenCredential::fromString($value);
+                self::fail('Malformed credential accepted.');
+            } catch (\InvalidArgumentException $exception) {
+                self::assertSame('One-time token credential is invalid.', $exception->getMessage());
             }
-            foreach (['', str_repeat('x', 31), str_repeat('x', 33)] as $value) {
-                try {
-                    $class::fromBytes($value);
-                    self::fail('Invalid raw byte count accepted.');
-                } catch (\InvalidArgumentException) {
-                    self::assertTrue(true);
-                }
+        }
+        foreach (['', str_repeat('x', 31), str_repeat('x', 33)] as $value) {
+            try {
+                TokenCredential::fromBytes($value);
+                self::fail('Invalid raw byte count accepted.');
+            } catch (\InvalidArgumentException $exception) {
+                self::assertSame('One-time token source must contain exactly 32 bytes.', $exception->getMessage());
             }
         }
     }
-
 }

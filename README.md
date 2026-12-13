@@ -2,6 +2,8 @@
 
 Purpose-separated, single-use bearer tokens for authentication flows.
 
+`TokenCredential` uses the value factories from `componenta/random-token ^1.1`. Its public methods, wire format and redacted JSON representation stay the same.
+
 The package is a reusable primitive for magic links, password reset and similar
 one-time flows. It keeps one active token per subject, purpose and exact
 binding. Magic links for separate browser transactions stay usable independently.
